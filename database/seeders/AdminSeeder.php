@@ -3,8 +3,8 @@
 namespace Database\Seeders;
 
 use App\Models\User;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
+use RuntimeException;
 
 class AdminSeeder extends Seeder
 {
@@ -13,14 +13,24 @@ class AdminSeeder extends Seeder
      */
     public function run(): void
     {
-        $admin = User::updateOrCreate(
-            ['email'=> 'admin@kjri.test'],
-            [
-                'name'=>'Admin KJRI',
-                'password'=>'password123',
-            ]
-        );
-        $admin->role="admin";
+        $email = config('wni.admin.email');
+        $password = config('wni.admin.password');
+
+        if (! $email || ! $password) {
+            if (app()->environment('production')) {
+                throw new RuntimeException('KJRI_ADMIN_EMAIL dan KJRI_ADMIN_PASSWORD wajib diatur di produksi.');
+            }
+
+            $email = 'admin@kjri.test';
+            $password = 'password123';
+        }
+
+        $admin = User::firstOrNew(['email' => $email]);
+        $admin->name = $admin->name ?: 'Admin KJRI';
+        if (! $admin->exists) {
+            $admin->password = $password;
+        }
+        $admin->role = 'admin';
         $admin->save();
     }
 }

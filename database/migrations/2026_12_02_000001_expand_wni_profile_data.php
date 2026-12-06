@@ -10,7 +10,7 @@ return new class extends Migration
     {
         Schema::table('profiles', function (Blueprint $table) {
             // Kolom sensitif memakai TEXT karena hasil enkripsi lebih panjang dari data asli.
-            $table->text('nik')->nullable();
+            $table->text('nik')->unique();
             $table->string('nik_hash', 64)->nullable()->unique();
             $table->string('birth_place', 150)->nullable();
             $table->date('birth_date')->nullable();

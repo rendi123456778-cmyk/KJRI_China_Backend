@@ -8,14 +8,15 @@ use Illuminate\Http\Request;
 
 class MapController extends Controller
 {
-    // mengambil  satu pin untuk satu daerah 
+    // kirim ringkasan jumlah wni di tiap kota.
     public function citySummary(Request $request)
     {
+        // validasi filter, lalu hitung jumlah tanpa mengirim daftar nama warga.
         $filters = $request->validate([
             'category_id' => ['sometimes', 'nullable', 'integer', 'exists:categories,id'],
             'visa_type_id' => ['sometimes', 'nullable', 'integer', 'exists:visa_types,id'],
         ]);
-        // menghitung 1 data kota
+        // hitung jumlah profil tanpa membuka identitasnya.
         $cities = City::query()->select(['id', 'name', 'province', 'center_lat', 'center_lng'])
             ->withCount([
                 'profiles as wni_count' => function ($query) use ($filters) {
@@ -33,16 +34,10 @@ class MapController extends Controller
             'data' => $cities,
         ]);
     }
-    // mengambil pin untuk satu rumah 
-    public function homePins(Request $request, City $city)
+    // ambil koordinat rumah untuk layar admin.
+    public function homePins(City $city)
     {
-        if ($request->user()->role !== 'admin') {
-            return response()->json([
-                'success' => false,
-                'message' => ' Akses hanya untuk admin',
-            ], 403);
-        }
-
+        // route ini khusus admin, jadi baru di sini koordinat rumah dikirim.
         $pins = $city->profiles()
             ->whereNotNull('home_lat')
             ->whereNotNull('home_lng')

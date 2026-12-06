@@ -16,16 +16,10 @@ use Illuminate\Validation\Rule;
 
 class ProfileController extends Controller
 {
-    /**
-     * Menampilkan daftar profil WNI.
-     * Hanya dapat diakses oleh admin.
-     */
+    // tampilkan profil yang bisa dicari dan difilter oleh admin.
     public function index(Request $request)
     {
-        if (!$this->isAdmin($request)) {
-            return $this->forbiddenResponse();
-        }
-
+        // daftar admin hanya mengambil kolom yang dibutuhkan dan memuat relasi sekali.
         $query = $this->buildFilteredQuery($request)
             ->select([
                 'id',
@@ -58,12 +52,9 @@ class ProfileController extends Controller
             'data' => $profiles,
         ], 200);
     }
-    // data ketika satu pin wni di tekan oleh admin 
-    public function show(Request $request, Profile $profile)
+    // buka detail profil setelah admin memilih satu pin.
+    public function show(Profile $profile)
     {
-        if (!$this->isAdmin($request)) {
-            return $this->forbiddenResponse();
-        }
         $profile->load([
             'user:id,name,email',
             'city:id,name,province',
@@ -78,10 +69,7 @@ class ProfileController extends Controller
     }
     public function store(Request $request, PrivateDocumentStorage $documents)
     {
-        if (!$this->isAdmin($request)) {
-            return $this->forbiddenResponse();
-        }
-
+        // data baru harus lolos validasi sebelum akun dan profil disimpan.
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')],
@@ -122,6 +110,7 @@ class ProfileController extends Controller
                     $storedFiles[$field] = $documents->store($request->file($field), 'wni-documents');
                 }
             }
+            // akun dan profil baru dibuat sebagai satu transaksi.
             $profile = DB::transaction(function () use ($data, $storedFiles) {
                 $user = User::create(['name' => $data['name'], 'email' => $data['email'], 'password' => $data['password']]);
                 $user->role = 'member';
@@ -158,14 +147,10 @@ class ProfileController extends Controller
             'data' => $profile,
         ], 201);
     }
-    // fungsi update untuk admin 
+    // ubah profil dan dokumen dari panel admin.
     public function update(Request $request, Profile $profile, PrivateDocumentStorage $documents)
     {
-        // cek apakah ini admin atau bukan 
-        if (!$this->isAdmin($request)) {
-            return $this->forbiddenResponse();
-        }
-        // lakukan validasi data yang masuk
+        // cek perubahan profil dan file sebelum data lama diganti.
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($profile->user_id),],
@@ -233,7 +218,7 @@ class ProfileController extends Controller
         foreach ($storedFiles as $field => $file) {
             $documents->delete($oldFiles[$field] ?? null);
         }
-        // mengambil data berdasarkan fungsi relasi yang ada di profil
+        // muat relasi supaya nama kota dan kategori ikut terbaca.
         $profile->load([
             'user:id,name,email',
             'city:id,name,province',
@@ -246,49 +231,40 @@ class ProfileController extends Controller
             'data' => $profile,
         ]);
     }
-    // fungsi untuk delete akun dan profil wni
-    public function destroy(Request $request, Profile $profile)
+    // hapus akun dan profil wni yang dipilih admin.
+    public function destroy(Profile $profile)
     {
-        if (!$this->isAdmin($request)) {
-            return $this->forbiddenResponse();
-        }
-        Storage::disk('local')->delete([$profile->visa_document_path, $profile->passport_document_path]);
+        Storage::disk('local')->delete(array_values(array_filter([
+            $profile->visa_document_path,
+            $profile->passport_document_path,
+        ])));
         $profile->user()->delete();
         return response()->json([
             'success' => true,
             'message' => 'Akun dan profil WNI berhasil dihapus',
         ]);
     }
-    // funugsi buat download file visa 
-    public function downloadVisaDocument(Request $request, Profile $profile, PrivateDocumentStorage $documents)
+    // unduh dokumen visa lewat jalur privat.
+    public function downloadVisaDocument(Profile $profile, PrivateDocumentStorage $documents)
     {
-        if (!$this->isAdmin($request)) {
-            return $this->forbiddenResponse();
-        }
         if (!$profile->visa_document_path || !Storage::disk('local')->exists($profile->visa_document_path)) {
-            return response([
+            return response()->json([
                 'success' => false,
                 'message' => 'Berkas visa tidak ditemukan',
             ], 404);
         }
         return $documents->download($profile->visa_document_path, $profile->visa_document_name);
     }
-    public function downloadPassportDocument(Request $request, Profile $profile, PrivateDocumentStorage $documents)
+    public function downloadPassportDocument(Profile $profile, PrivateDocumentStorage $documents)
     {
-        if (!$this->isAdmin($request)) {
-            return $this->forbiddenResponse();
-        }
         if (!$profile->passport_document_path || !Storage::disk('local')->exists($profile->passport_document_path)) {
             return response()->json(['success' => false, 'message' => 'Berkas paspor tidak ditemukan.'], 404);
         }
         return $documents->download($profile->passport_document_path, $profile->passport_document_name);
     }
 
-    public function deleteVisaDocument(Request $request, Profile $profile, PrivateDocumentStorage $documents)
+    public function deleteVisaDocument(Profile $profile, PrivateDocumentStorage $documents)
     {
-        if (!$this->isAdmin($request)) {
-            return $this->forbiddenResponse();
-        }
         if (!$profile->visa_document_path) {
             return response()->json([
                 'success' => false,
@@ -303,11 +279,8 @@ class ProfileController extends Controller
         ]);
     }
 
-    public function deletePassportDocument(Request $request, Profile $profile, PrivateDocumentStorage $documents)
+    public function deletePassportDocument(Profile $profile, PrivateDocumentStorage $documents)
     {
-        if (!$this->isAdmin($request)) {
-            return $this->forbiddenResponse();
-        }
         if (!$profile->passport_document_path) {
             return response()->json(['success' => false, 'message' => 'Profil ini belum memiliki berkas paspor.'], 404);
         }
@@ -315,15 +288,10 @@ class ProfileController extends Controller
         $profile->update(['passport_document_path' => null, 'passport_document_name' => null]);
         return response()->json(['success' => true, 'message' => 'Berkas paspor berhasil dihapus.']);
     }
-    // Mengekspor data profil WNI ke file CSV.
-    //  Hanya dapat diakses oleh admin.
+    // ekspor data profil yang sudah difilter ke file csv.
 
     public function export(Request $request)
     {
-        if (!$this->isAdmin($request)) {
-            return $this->forbiddenResponse();
-        }
-
         $query = $this->buildFilteredQuery($request)
             ->select([
                 'id',
@@ -351,10 +319,10 @@ class ProfileController extends Controller
         return response()->streamDownload(function () use ($query) {
             $file = fopen('php://output', 'w');
 
-            // BOM agar karakter CSV terbaca baik di Excel
+            // bom membantu excel membaca karakter utf-8.
             fwrite($file, "\xEF\xBB\xBF");
 
-            // Judul kolom
+            // tulis nama kolom di baris pertama.
             fputcsv($file, [
                 'Nama',
                 'Email',
@@ -370,7 +338,7 @@ class ProfileController extends Controller
                 'Tag',
             ]);
 
-            // Gunakan chunk agar hemat memori jika data ribuan
+            // proses bertahap biar data besar gak makan banyak memori.
             $query->chunkById(500, function ($profiles) use ($file) {
                 foreach ($profiles as $profile) {
                     fputcsv($file, [
@@ -401,6 +369,7 @@ class ProfileController extends Controller
      */
     private function buildFilteredQuery(Request $request): Builder
     {
+        // satu aturan filter dipakai daftar dan ekspor supaya hasilnya konsisten.
         $validated = $request->validate([
             'search' => 'nullable|string|max:100',
             'city_id' => 'nullable|integer|exists:cities,id',
@@ -412,7 +381,7 @@ class ProfileController extends Controller
 
         $query = Profile::query();
 
-        // Pencarian berdasarkan nama WNI
+        // cari nama atau email lewat akun pemilik profil.
         if (!empty($validated['search'])) {
             $search = $validated['search'];
             $query->whereHas('user', function ($q) use ($search) {
@@ -423,7 +392,7 @@ class ProfileController extends Controller
             });
         }
 
-        // Filter kota, kategori, dan jenis visa
+        // saring berdasarkan kota, kategori, dan jenis visa.
         if (!empty($validated['city_id'])) {
             $query->where('city_id', $validated['city_id']);
         }
@@ -440,7 +409,7 @@ class ProfileController extends Controller
             $query->whereJsonContains('tags', $validated['tag']);
         }
 
-        // Filter status masa berlaku visa
+        // saring visa aktif, segera berakhir, atau kedaluwarsa.
         if (!empty($validated['visa_status'])) {
             $today = now()->toDateString();
             $next30Days = now()->addDays(30)->toDateString();
@@ -472,22 +441,4 @@ class ProfileController extends Controller
         }
     }
 
-    /**
-     * Memeriksa apakah user yang login adalah admin.
-     */
-    private function isAdmin(Request $request): bool
-    {
-        return $request->user() && $request->user()->role === 'admin';
-    }
-
-    /**
-     * Respons standar jika akses ditolak.
-     */
-    private function forbiddenResponse()
-    {
-        return response()->json([
-            'success' => false,
-            'message' => 'Akses hanya untuk admin.',
-        ], 403);
-    }
 }

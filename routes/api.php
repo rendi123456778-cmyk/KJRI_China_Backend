@@ -8,13 +8,13 @@ use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\AdminReportController;
 use Illuminate\Support\Facades\Route;
 
-// public routes 
+// route umum buat bikin akun dan masuk, dikasih batas request biar gak diserbu.
 Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:5,1');
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
 
-// Grup buat yang sudah login
+// semua route di dalam grup ini wajib bawa token login yang masih berlaku.
 Route::middleware('auth:sanctum')->group(function () {
-    // Mendapatkan data user yang sedang login
+    // ambil data akun yang tokennya sedang dipakai.
     Route::get('/user', [AuthController::class, 'me']);
     Route::get('/my-profile', [MyProfileController::class, 'show']);
     Route::put('/my-profile', [MyProfileController::class, 'update']);
@@ -22,13 +22,13 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/my-profile/passport-document', [MyProfileController::class, 'downloadPassportDocument']);
     Route::get('/map/cities', [MapController::class, 'citySummary']);
 
-    // Logout
+    // logout menghapus token yang lagi dipakai.
     Route::post('/logout', [AuthController::class, 'logout']);
-    // Group route khusus admin
-    Route::prefix('admin')->group(function () {
-        // Menampilkan daftar profil WNI
+    // route sensitif di bawah ini cuma boleh dibuka akun admin.
+    Route::prefix('admin')->middleware('role:admin')->group(function () {
+        // ambil daftar profil untuk dikelola admin.
         Route::get('/profiles', [ProfileController::class, 'index']);
-        // Mengekspor data WNI ke CSV
+        // unduh rekap profil dalam bentuk csv.
         Route::get('/profiles/export', [ProfileController::class, 'export']);
         Route::get('/profiles/{profile}', [ProfileController::class, 'show']);
         Route::put('/profiles/{profile}', [ProfileController::class, 'update']);

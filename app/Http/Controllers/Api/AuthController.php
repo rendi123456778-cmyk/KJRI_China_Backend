@@ -13,9 +13,10 @@ use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
-    // fungsi register untuk user mendaftar 
+    // daftarkan akun wni dan profil awalnya.
     public function register(Request $request, PrivateDocumentStorage $documents)
     {
+        // cek input sebelum akun, profil, atau dokumen dibuat.
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
@@ -47,6 +48,7 @@ class AuthController extends Controller
             'passport_document' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
             'visa_document' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
         ]);
+        // sidik jari mencegah nik atau paspor yang sama didaftarkan dua kali.
         $this->ensureSensitiveValuesAreUnique($data);
 
         $storedFiles = [];
@@ -57,6 +59,7 @@ class AuthController extends Controller
                 }
             }
 
+            // akun dan profil dibuat bareng supaya gak ada data yang setengah tersimpan.
             $user = DB::transaction(function () use ($data, $storedFiles) {
                 $user = User::create([
                     'name' => $data['name'],
@@ -95,7 +98,10 @@ class AuthController extends Controller
             'profile.category:id,name',
             'profile.visaType:id,name',
         ]);
-        // memnbuat token 
+        // pendaftaran wni tidak mengembalikan nomor sensitif atau titik rumah.
+        $user->profile?->makeHidden(['nik', 'passport_number', 'home_lat', 'home_lng']);
+
+        // bikin token akses untuk sesi baru.
         $token = $user->createToken('wni-web')->plainTextToken;
         return response()->json([
             'success' => true,
@@ -115,9 +121,10 @@ class AuthController extends Controller
             }
         }
     }
-    // login pengguna dan menghasilkan token Sanctum.
+    // cocokkan akun lalu bikin token sanctum.
     public function login(Request $request)
     {
+        // cocokkan sandi dengan hash, jangan bandingkan sandi mentah.
         $data = $request->validate([
             'email' => ['required', 'email'],
             'password' => ['required', 'string'],
@@ -149,7 +156,7 @@ class AuthController extends Controller
         ]);
     }
 
-    //  Logout dan menghapus token yang sedang digunakan.
+    // hapus token yang lagi dipakai supaya sesi langsung selesai.
     public function logout(Request $request)
     {
         $request->user()->currentAccessToken()->delete();

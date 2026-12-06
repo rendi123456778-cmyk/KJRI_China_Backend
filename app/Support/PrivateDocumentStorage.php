@@ -11,7 +11,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PrivateDocumentStorage
 {
-    /** Simpan berkas terenkripsi di disk privat, bukan di public/. */
+    /** simpan berkas terenkripsi di penyimpanan privat, bukan di folder public. */
     public function store(UploadedFile $file, string $folder): array
     {
         $extension = strtolower($file->getClientOriginalExtension() ?: 'bin');
@@ -30,7 +30,7 @@ class PrivateDocumentStorage
         ];
     }
 
-    /** Unduh dan dekripsi berkas baru; berkas lama tetap dapat diunduh saat migrasi bertahap. */
+    /** buka berkas terenkripsi saat diunduh, sambil tetap menerima berkas format lama. */
     public function download(?string $path, ?string $originalName = null): ?StreamedResponse
     {
         if (! $path || ! Storage::disk('local')->exists($path)) {

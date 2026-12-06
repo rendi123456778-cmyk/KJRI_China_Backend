@@ -43,6 +43,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Profile extends Model
 {
+    // flag ini dipakai ui tanpa membocorkan lokasi file aslinya.
     protected $appends = ['has_visa_document', 'has_passport_document'];
 
     protected function hasVisaDocument(): Attribute
@@ -57,6 +58,7 @@ class Profile extends Model
 
     protected function casts(): array
     {
+        // nik dan paspor dienkripsi otomatis saat dibaca atau disimpan lewat model.
         return [
             'nik' => 'encrypted',
             'passport_number' => 'encrypted',
@@ -65,10 +67,13 @@ class Profile extends Model
             'passport_expiry_date' => 'date:Y-m-d',
             'visa_start_date' => 'date:Y-m-d',
             'visa_end_date' => 'date:Y-m-d',
+            'home_lat' => 'float',
+            'home_lng' => 'float',
             'tags' => 'array',
         ];
     }
 
+    // profil nyambung ke akun, kota, kategori, dan jenis visa.
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

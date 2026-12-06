@@ -4,7 +4,7 @@ namespace App\Support;
 
 class SensitiveData
 {
-    /** Buat sidik jari satu arah untuk memeriksa duplikasi tanpa menyimpan nilai asli. */
+    /** bikin sidik jari satu arah biar nilai sensitif bisa dicek duplikat tanpa disimpan mentah. */
     public static function fingerprint(?string $value): ?string
     {
         if ($value === null || trim($value) === '') {

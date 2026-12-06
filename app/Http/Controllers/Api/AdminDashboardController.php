@@ -9,15 +9,9 @@ use Illuminate\Http\Request;
 
 class AdminDashboardController extends Controller
 {
-    public function summary(Request $request)
+    public function summary()
     {
-        // memastikan yang login ini akun admin
-        if ($request->user()?->role !== 'admin') {
-            return response()->json([
-                'success' => false,
-                'message' => 'Akses hanya untuk admin.',
-            ], 403);
-        }
+        // hitung indikator dashboard dari jumlah profil dan tanggal akhir visa.
         $today = now()->toDateString();
         $next30Days = now()->addDays(30)->toDateString();
         $summary = [
@@ -36,12 +30,7 @@ class AdminDashboardController extends Controller
     }
     public function visaExpiring(Request $request)
     {
-        if ($request->user()->role !== 'admin') {
-            return response()->json([
-                'success' => false,
-                'message' => 'Akses hanya admin',
-            ], 403);
-        }
+        // ambil visa segera berakhir atau kedaluwarsa sesuai filter admin.
         $filters = $request->validate([
             'status' => ['nullable', 'in:expiring,expired'],
         ]);
@@ -52,6 +41,7 @@ class AdminDashboardController extends Controller
             'id',
             'user_id',
             'city_id',
+            'category_id',
             'visa_type_id',
             'visa_end_date',
         ])
@@ -59,6 +49,7 @@ class AdminDashboardController extends Controller
             ->with([
                 'user:id,name',
                 'city:id,name',
+                'category:id,name',
                 'visaType:id,name',
             ]);
         if ($status === 'expired') {

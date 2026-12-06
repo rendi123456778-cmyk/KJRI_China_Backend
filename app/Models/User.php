@@ -28,9 +28,11 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            // mengubah password menjadi kode acak saat di simpan di databases
             'password' => 'hashed',
         ];
     }
+    // satu akun punya satu profil wni.
     public function profile():HasOne {
         return $this->hasOne(Profile::class);
     }

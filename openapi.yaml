@@ -1,0 +1,760 @@
+openapi: 3.0.3
+info:
+  title: KJRI China WNI Registration API
+  version: 1.0.0
+  description: |
+    REST API Laravel untuk registrasi, pemutakhiran, pemetaan agregat,
+    administrasi WNI, dan pengelolaan dokumen privat. Semua path di bawah
+    menggunakan prefix `/api`. Endpoint admin memerlukan bearer token Sanctum
+    dari akun ber-role `admin`. Anggota tidak menerima NIK, nomor paspor, atau
+    koordinat rumah melalui respons profil pribadinya.
+servers:
+  - url: http://127.0.0.1:8000/api
+    description: Development
+  - url: https://api.example.com/api
+    description: Ganti dengan host produksi
+security:
+  - bearerAuth: []
+tags:
+  - name: Authentication
+  - name: Member profile
+  - name: Map
+  - name: Admin profiles
+  - name: Admin dashboard and reports
+paths:
+  /register:
+    post:
+      tags: [Authentication]
+      summary: Register akun WNI dan profil
+      security: []
+      description: Role akun baru selalu `member`; tidak ada input role dari klien.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Akun, profil, serta token berhasil dibuat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /login:
+    post:
+      tags: [Authentication]
+      summary: Login dan membuat token Sanctum
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, format: password }
+      responses:
+        '200':
+          description: Berhasil login
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /user:
+    get:
+      tags: [Authentication]
+      summary: Mendapatkan user dari token aktif
+      responses:
+        '200':
+          description: Identitas akun aktif
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /logout:
+    post:
+      tags: [Authentication]
+      summary: Mencabut token Sanctum yang sedang digunakan
+      responses:
+        '200':
+          $ref: '#/components/responses/SuccessMessage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /my-profile:
+    get:
+      tags: [Member profile]
+      summary: Mendapatkan profil akun sendiri
+      description: |
+        Memerlukan autentikasi. NIK, nomor paspor, dan koordinat rumah tidak
+        disertakan dalam respons anggota. Nilai tersebut hanya tersedia pada
+        detail admin.
+      responses:
+        '200':
+          description: Profil milik user aktif
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data:
+                    $ref: '#/components/schemas/MemberProfile'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    put:
+      tags: [Member profile]
+      summary: Membuat atau memperbarui profil sendiri
+      description: |
+        Multipart upload didukung. Klien yang mengirim FormData dapat memakai
+        POST dengan `_method=PUT` untuk mengirim multipart update.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MemberProfileUpdateRequest'
+      responses:
+        '200':
+          description: Profil tersimpan; atribut sensitif tidak dikembalikan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  message: { type: string }
+                  data:
+                    $ref: '#/components/schemas/MemberProfile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /my-profile/visa-document:
+    get:
+      tags: [Member profile]
+      summary: Unduh dokumen visa milik sendiri
+      responses:
+        '200':
+          $ref: '#/components/responses/PrivateFile'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /my-profile/passport-document:
+    get:
+      tags: [Member profile]
+      summary: Unduh dokumen paspor milik sendiri
+      responses:
+        '200':
+          $ref: '#/components/responses/PrivateFile'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /map/cities:
+    get:
+      tags: [Map]
+      summary: Data agregat WNI menurut kota
+      description: Tidak mengembalikan pin atau koordinat rumah individual.
+      parameters:
+        - $ref: '#/components/parameters/CategoryId'
+        - $ref: '#/components/parameters/VisaTypeId'
+      responses:
+        '200':
+          description: Daftar pusat kota dan jumlah agregat WNI
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer }
+                        name: { type: string }
+                        province: { type: string, nullable: true }
+                        center_lat: { type: number, nullable: true }
+                        center_lng: { type: number, nullable: true }
+                        wni_count: { type: integer }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /admin/profiles:
+    get:
+      tags: [Admin profiles]
+      summary: Daftar profil WNI terfilter dan berpaginasi
+      parameters:
+        - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+        - $ref: '#/components/parameters/CityId'
+        - $ref: '#/components/parameters/CategoryId'
+        - $ref: '#/components/parameters/VisaTypeId'
+        - name: visa_status
+          in: query
+          schema: { type: string, enum: [active, expiring, expired] }
+        - { name: tag, in: query, schema: { type: string, maxLength: 40 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Paginasi profil; daftar menyembunyikan atribut sensitif individual
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    description: Laravel paginator berisi daftar profil dan metadata halaman.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    post:
+      tags: [Admin profiles]
+      summary: Membuat akun member dan profil WNI
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AdminProfileCreateRequest'
+      responses:
+        '201':
+          description: Akun dan profil dibuat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminProfileResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /admin/profiles/export:
+    get:
+      tags: [Admin profiles]
+      summary: Ekspor daftar WNI ke CSV
+      parameters:
+        - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+        - $ref: '#/components/parameters/CityId'
+        - $ref: '#/components/parameters/CategoryId'
+        - $ref: '#/components/parameters/VisaTypeId'
+        - name: visa_status
+          in: query
+          schema: { type: string, enum: [active, expiring, expired] }
+        - { name: tag, in: query, schema: { type: string, maxLength: 40 } }
+      responses:
+        '200':
+          description: CSV UTF-8 dengan BOM
+          content:
+            text/csv:
+              schema: { type: string, format: binary }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/profiles/{profile}:
+    parameters:
+      - name: profile
+        in: path
+        required: true
+        description: ID profil
+        schema: { type: integer }
+    get:
+      tags: [Admin profiles]
+      summary: Detail profil termasuk atribut sensitif untuk admin
+      responses:
+        '200':
+          $ref: '#/components/responses/AdminProfile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Admin profiles]
+      summary: Memperbarui profil WNI
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AdminProfileUpdateRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/AdminProfile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    delete:
+      tags: [Admin profiles]
+      summary: Menghapus akun dan profil WNI beserta dokumennya
+      responses:
+        '200':
+          $ref: '#/components/responses/SuccessMessage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /admin/profiles/{profile}/visa-document:
+    parameters:
+      - { name: profile, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: [Admin profiles]
+      summary: Unduh dokumen visa WNI
+      responses:
+        '200':
+          $ref: '#/components/responses/PrivateFile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Admin profiles]
+      summary: Hapus dokumen visa WNI
+      responses:
+        '200':
+          $ref: '#/components/responses/SuccessMessage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /admin/profiles/{profile}/passport-document:
+    parameters:
+      - { name: profile, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: [Admin profiles]
+      summary: Unduh dokumen paspor WNI
+      responses:
+        '200':
+          $ref: '#/components/responses/PrivateFile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Admin profiles]
+      summary: Hapus dokumen paspor WNI
+      responses:
+        '200':
+          $ref: '#/components/responses/SuccessMessage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /admin/cities/{city}/pins:
+    get:
+      tags: [Map]
+      summary: Koordinat rumah WNI menurut kota untuk admin
+      parameters:
+        - name: city
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Pin individual yang hanya dapat diakses role admin
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  city: { type: string }
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        profile_id: { type: integer }
+                        lat: { type: number }
+                        lng: { type: number }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /admin/dashboard/summary:
+    get:
+      tags: [Admin dashboard and reports]
+      summary: Statistik total dan visa untuk dashboard admin
+      responses:
+        '200':
+          description: Jumlah WNI, kota berisi WNI, dan status visa
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    properties:
+                      total_wni: { type: integer }
+                      total_cities: { type: integer }
+                      visa_expiring: { type: integer }
+                      visa_expired: { type: integer }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/visa-expiring:
+    get:
+      tags: [Admin dashboard and reports]
+      summary: Daftar visa kedaluwarsa atau segera berakhir
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [expiring, expired], default: expiring }
+      responses:
+        '200':
+          description: Paginasi profil berdasarkan status visa
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  status: { type: string }
+                  data:
+                    type: object
+                    description: Laravel paginator berisi profil WNI.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /admin/reports/grouped:
+    get:
+      tags: [Admin dashboard and reports]
+      summary: Rekap WNI menurut kategori pilihan
+      parameters:
+        - name: group_by
+          in: query
+          required: true
+          schema: { type: string, enum: [city, category, visa_type, visa_status] }
+        - $ref: '#/components/parameters/CityId'
+        - $ref: '#/components/parameters/CategoryId'
+        - $ref: '#/components/parameters/VisaTypeId'
+      responses:
+        '200':
+          description: Jumlah WNI, visa segera berakhir, dan visa kedaluwarsa per kelompok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  group_by: { type: string }
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        label: { type: string }
+                        total_wni: { type: integer }
+                        visa_expiring: { type: integer }
+                        visa_expired: { type: integer }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /admin/reports/grouped/export:
+    get:
+      tags: [Admin dashboard and reports]
+      summary: Ekspor rekap grup ke CSV
+      parameters:
+        - name: group_by
+          in: query
+          required: true
+          schema: { type: string, enum: [city, category, visa_type, visa_status] }
+        - $ref: '#/components/parameters/CityId'
+        - $ref: '#/components/parameters/CategoryId'
+        - $ref: '#/components/parameters/VisaTypeId'
+      responses:
+        '200':
+          description: CSV UTF-8 dengan BOM
+          content:
+            text/csv:
+              schema: { type: string, format: binary }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: Sanctum token
+  parameters:
+    CityId:
+      name: city_id
+      in: query
+      schema: { type: integer }
+    CategoryId:
+      name: category_id
+      in: query
+      schema: { type: integer }
+    VisaTypeId:
+      name: visa_type_id
+      in: query
+      schema: { type: integer }
+  responses:
+    Unauthorized:
+      description: Token tidak ada atau tidak valid
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Forbidden:
+      description: Akun terautentikasi tetapi bukan admin
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    NotFound:
+      description: Data atau dokumen tidak ditemukan
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    ValidationError:
+      description: Data permintaan tidak valid
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ValidationError' }
+    TooManyRequests:
+      description: Batas percobaan autentikasi terlampaui
+    SuccessMessage:
+      description: Operasi berhasil
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success: { type: boolean }
+              message: { type: string }
+    PrivateFile:
+      description: Stream file terdekripsi dari penyimpanan privat
+      content:
+        application/octet-stream:
+          schema: { type: string, format: binary }
+        application/pdf:
+          schema: { type: string, format: binary }
+        image/jpeg:
+          schema: { type: string, format: binary }
+        image/png:
+          schema: { type: string, format: binary }
+    AdminProfile:
+      description: Detail profil dengan data sensitif khusus admin
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/AdminProfileResponse' }
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        success: { type: boolean, example: false }
+        message: { type: string }
+    ValidationError:
+      type: object
+      properties:
+        message: { type: string }
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items: { type: string }
+    User:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        email: { type: string, format: email }
+        role: { type: string, enum: [member, admin] }
+    AuthResponse:
+      type: object
+      properties:
+        success: { type: boolean }
+        message: { type: string }
+        user:
+          $ref: '#/components/schemas/User'
+        profile:
+          allOf:
+            - $ref: '#/components/schemas/MemberProfile'
+          nullable: true
+        token: { type: string }
+    ProfileFields:
+      type: object
+      properties:
+        name: { type: string, maxLength: 255 }
+        email: { type: string, format: email }
+        password: { type: string, format: password, minLength: 8 }
+        password_confirmation: { type: string, format: password }
+        city_id: { type: integer }
+        category_id: { type: integer }
+        visa_type_id: { type: integer, nullable: true }
+        gender: { type: string, nullable: true, maxLength: 30 }
+        occupation: { type: string, nullable: true, maxLength: 150 }
+        nik: { type: string, nullable: true, pattern: '^[0-9]{16}$' }
+        birth_place: { type: string, nullable: true, maxLength: 150 }
+        birth_date: { type: string, format: date, nullable: true }
+        passport_number: { type: string, nullable: true, maxLength: 40 }
+        passport_issue_date: { type: string, format: date, nullable: true }
+        passport_expiry_date: { type: string, format: date, nullable: true }
+        country: { type: string, nullable: true, maxLength: 100 }
+        address: { type: string, nullable: true, maxLength: 2000 }
+        phone: { type: string, nullable: true, maxLength: 40 }
+        institution: { type: string, nullable: true, maxLength: 255 }
+        emergency_contact_name: { type: string, nullable: true }
+        emergency_contact_phone: { type: string, nullable: true, maxLength: 40 }
+        emergency_contact_address: { type: string, nullable: true, maxLength: 1000 }
+        visa_start_date: { type: string, format: date, nullable: true }
+        visa_end_date: { type: string, format: date, nullable: true }
+        home_lat: { type: number, minimum: -90, maximum: 90, nullable: true }
+        home_lng: { type: number, minimum: -180, maximum: 180, nullable: true }
+        tags:
+          type: array
+          maxItems: 10
+          items: { type: string, maxLength: 40 }
+        passport_document:
+          type: string
+          format: binary
+          description: PDF/JPG/JPEG/PNG maksimum 5 MB
+        visa_document:
+          type: string
+          format: binary
+          description: PDF/JPG/JPEG/PNG maksimum 5 MB
+    RegisterRequest:
+      allOf:
+        - $ref: '#/components/schemas/ProfileFields'
+      required: [name, email, password, password_confirmation, city_id, category_id]
+    MemberProfileUpdateRequest:
+      allOf:
+        - $ref: '#/components/schemas/ProfileFields'
+      required: [city_id, category_id]
+    AdminProfileCreateRequest:
+      allOf:
+        - $ref: '#/components/schemas/ProfileFields'
+      required: [name, email, password, city_id, category_id]
+    AdminProfileUpdateRequest:
+      allOf:
+        - $ref: '#/components/schemas/ProfileFields'
+      required: [name, email, city_id, category_id]
+    MemberProfile:
+      type: object
+      description: Atribut sensitif nik, passport_number, home_lat, dan home_lng dikecualikan.
+      properties:
+        id: { type: integer }
+        user_id: { type: integer }
+        city_id: { type: integer }
+        category_id: { type: integer }
+        visa_type_id: { type: integer, nullable: true }
+        gender: { type: string, nullable: true }
+        occupation: { type: string, nullable: true }
+        visa_start_date: { type: string, format: date, nullable: true }
+        visa_end_date: { type: string, format: date, nullable: true }
+        birth_place: { type: string, nullable: true }
+        birth_date: { type: string, format: date, nullable: true }
+        passport_issue_date: { type: string, format: date, nullable: true }
+        passport_expiry_date: { type: string, format: date, nullable: true }
+        country: { type: string, nullable: true }
+        address: { type: string, nullable: true }
+        phone: { type: string, nullable: true }
+        institution: { type: string, nullable: true }
+        emergency_contact_name: { type: string, nullable: true }
+        emergency_contact_phone: { type: string, nullable: true }
+        emergency_contact_address: { type: string, nullable: true }
+        visa_document_name: { type: string, nullable: true }
+        passport_document_name: { type: string, nullable: true }
+        tags:
+          type: array
+          items: { type: string }
+        has_visa_document: { type: boolean }
+        has_passport_document: { type: boolean }
+    AdminProfileResponse:
+      type: object
+      properties:
+        success: { type: boolean }
+        message: { type: string }
+        data:
+          $ref: '#/components/schemas/AdminProfile'
+    AdminProfile:
+      allOf:
+        - $ref: '#/components/schemas/MemberProfile'
+        - type: object
+          description: Detail admin juga menyertakan nilai sensitif dan relasi.
+          properties:
+            nik: { type: string, nullable: true }
+            passport_number: { type: string, nullable: true }
+            home_lat: { type: number, nullable: true }
+            home_lng: { type: number, nullable: true }
+            user:
+              type: object
+              properties:
+                id: { type: integer }
+                name: { type: string }
+                email: { type: string, format: email }
+                role: { type: string }
+            city:
+              type: object
+              properties:
+                id: { type: integer }
+                name: { type: string }
+                province: { type: string, nullable: true }
+            category:
+              type: object
+              properties:
+                id: { type: integer }
+                name: { type: string }
+            visa_type:
+              type: object
+              nullable: true
+              properties:
+                id: { type: integer }
+                name: { type: string }

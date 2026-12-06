@@ -65,7 +65,7 @@ Tabel `users` menyimpan data akun untuk login dan hak akses (`admin` atau `membe
 
 ### Data sensitif dan dokumen
 
-- NIK dan nomor paspor disimpan melalui encrypted cast Laravel. Nomor aslinya hanya dikembalikan pada endpoint profil milik sendiri atau endpoint detail admin yang terproteksi.
+- NIK dan nomor paspor disimpan melalui encrypted cast Laravel. Nilai NIK, nomor paspor, dan koordinat rumah hanya disertakan pada endpoint detail admin yang terproteksi; endpoint profil anggota menyembunyikan keempat nilai tersebut.
 - Fingerprint satu arah dipakai untuk mencegah nomor NIK/paspor ganda; kolom fingerprint tidak disertakan di respons API.
 - Berkas paspor dan visa baru disimpan terenkripsi pada disk `local` privat, bukan di folder publik. Unduhan harus melalui endpoint terautentikasi.
 - Jaga `APP_KEY` tetap rahasia dan jangan menggantinya setelah data terenkripsi tersimpan. Cadangkan kunci dengan aman; tanpa kunci yang sama, data terenkripsi tidak dapat dibaca.

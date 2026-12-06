@@ -10,15 +10,13 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AdminReportController extends Controller
 {
+    // pilihan kelompok dibatasi supaya kolom laporan tetap aman dan jelas.
     private const GROUPS = ['city', 'category', 'visa_type', 'visa_status'];
 
-    /** Ringkasan jumlah WNI menurut kelompok yang dipilih admin. */
+    // hitung jumlah wni menurut kelompok yang dipilih admin.
     public function grouped(Request $request)
     {
-        if ($request->user()?->role !== 'admin') {
-            return response()->json(['success' => false, 'message' => 'Akses hanya untuk admin.'], 403);
-        }
-
+        // validasi filter sebelum menyusun ringkasan untuk admin.
         $filters = $request->validate([
             'group_by' => ['required', 'in:' . implode(',', self::GROUPS)],
             'city_id' => ['nullable', 'integer', 'exists:cities,id'],
@@ -35,13 +33,10 @@ class AdminReportController extends Controller
         ]);
     }
 
-    /** CSV ringkasan kelompok untuk laporan UAS dan rekap administrasi. */
+    // unduh ringkasan kelompok dalam bentuk csv.
     public function exportGrouped(Request $request): StreamedResponse|\Illuminate\Http\JsonResponse
     {
-        if ($request->user()?->role !== 'admin') {
-            return response()->json(['success' => false, 'message' => 'Akses hanya untuk admin.'], 403);
-        }
-
+        // file csv berisi angka kelompok, bukan detail identitas warga.
         $filters = $request->validate([
             'group_by' => ['required', 'in:' . implode(',', self::GROUPS)],
             'city_id' => ['nullable', 'integer', 'exists:cities,id'],

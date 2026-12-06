@@ -16,6 +16,7 @@ class EncryptExistingProfileDocuments extends Command
 
     public function handle(): int
     {
+        // tanpa kunci aplikasi, berkas tidak bisa dienkripsi dengan aman.
         if (!config('app.key')) {
             $this->error('APP_KEY belum diatur. Atur kunci aplikasi sebelum enkripsi dokumen.');
             return self::FAILURE;
@@ -39,11 +40,13 @@ class EncryptExistingProfileDocuments extends Command
                         continue;
                     }
                     $converted++;
+                    // dry run cuma menghitung, jadi aman buat cek sebelum pindah.
                     if ($this->option('dry-run')) {
                         continue;
                     }
 
                     $newPath = 'wni-documents/' . Str::uuid() . '.enc';
+                    // isi berkas dienkripsi dulu sebelum disimpan di lokasi privat.
                     $encrypted = Crypt::encryptString($disk->get($oldPath));
                     if (!$disk->put($newPath, $encrypted)) {
                         $this->error("Gagal menulis berkas terenkripsi untuk profil {$profile->id}.");

@@ -33,15 +33,18 @@ class MyProfileController extends Controller
      */
     public function show(Request $request)
     {
-        // mengambil profil
+        // ambil profil milik akun yang tokennya dipakai sekarang.
         $profil = $request->user()->profile()->with(['city:id,name', 'category:id,name', 'visaType:id,name'])->first();
-        // mengecek apakah  profil nya ada atau tidak 
+        // kalau profil belum ada, kasih status yang jelas ke frontend.
         if (!$profil) {
             return response()->json([
                 'success' => false,
                 'message' => 'Profil belum diisi',
             ], 404);
         }
+        // portal wni tidak menerima nik, nomor paspor, atau koordinat rumah.
+        $profil->makeHidden(['nik', 'passport_number', 'home_lat', 'home_lng']);
+
         return response()->json([
             'success' => true,
             'data' => $profil,
@@ -53,6 +56,7 @@ class MyProfileController extends Controller
      */
     public function update(Request $request, PrivateDocumentStorage $documents)
     {
+        // validasi tanggal, koordinat, dan jenis berkas sebelum menyimpan.
         $data = $request->validate([
             'city_id' => ['required', 'integer', 'exists:cities,id'],
             'category_id' => ['required', 'integer', 'exists:categories,id'],
@@ -95,6 +99,7 @@ class MyProfileController extends Controller
             }
         }
 
+        // simpan berkas baru dulu supaya file lama aman kalau update gagal.
         $storedFiles = [];
         $oldFiles = [
             'passport_document' => $profile?->passport_document_path,
@@ -121,6 +126,7 @@ class MyProfileController extends Controller
                 $data['visa_document_path'] = $storedFiles['visa_document']['path'];
                 $data['visa_document_name'] = $storedFiles['visa_document']['name'];
             }
+            // perubahan profil disimpan sebagai satu transaksi database.
             $profile = DB::transaction(fn () => $request->user()->profile()->updateOrCreate([], $data));
         } catch (\Throwable $exception) {
             foreach ($storedFiles as $file) {
@@ -132,6 +138,9 @@ class MyProfileController extends Controller
             $documents->delete($oldFiles[$field] ?? null);
         }
         $profile->load(['city:id,name', 'category:id,name', 'visaType:id,name']);
+        // respons portal wni tetap menyembunyikan nomor sensitif dan pin rumah.
+        $profile->makeHidden(['nik', 'passport_number', 'home_lat', 'home_lng']);
+
         return response()->json([
             'success' => true,
             'message' => 'Profil berhasil disimpan',
