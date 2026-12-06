@@ -34,6 +34,8 @@ class ProfileController extends Controller
                 'tags',
                 'visa_document_path',
                 'passport_document_path',
+                'visa_document_name',
+                'passport_document_name',
                 'created_at',
                 'updated_at',
             ])
